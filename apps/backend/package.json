@@ -1,0 +1,32 @@
+{
+  "name": "@tripsphere/api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file=../../.env --import tsx --watch src/server.ts",
+    "db:generate": "node --env-file=../../.env ./scripts/prisma.mjs generate",
+    "db:migrate": "node --env-file=../../.env ./scripts/prisma.mjs migrate deploy",
+    "db:seed": "node --env-file=../../.env ./scripts/seed.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "db:verify": "node --env-file=../../.env ./scripts/verify-db.mjs"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.0",
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "ioredis": "^5.6.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "@types/supertest": "^6.0.0",
+    "prisma": "6.19.0",
+    "supertest": "^7.1.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

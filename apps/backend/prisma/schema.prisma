@@ -1,0 +1,182 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+enum Role {
+  TRAVELER
+  PROPERTY_MANAGER
+  SUPPORT_AGENT
+  ADMIN
+}
+enum HoldStatus {
+  ACTIVE
+  EXPIRED
+  CONSUMED
+  RELEASED
+}
+enum BookingStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  CANCELLED
+  FAILED
+}
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+enum NightStatus {
+  AVAILABLE
+  HELD
+  BOOKED
+  BLOCKED
+}
+model User {
+  id           String @id @default(uuid()) @db.Uuid
+  email        String @unique
+  passwordHash String?
+  role         Role @default(TRAVELER)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  staff        PropertyStaff[]
+  holds        InventoryHold[]
+  reservations Reservation[]
+}
+model Property {
+  id          String @id @default(uuid()) @db.Uuid
+  slug        String @unique
+  name        String
+  destination String
+  description String
+  timezone    String @default("Asia/Kolkata")
+  currency    String @default("INR") @db.Char(3)
+  active      Boolean @default(true)
+  roomTypes   RoomType[]
+  staff       PropertyStaff[]
+  policies    CancellationPolicy[]
+  @@index([destination, active])
+}
+model PropertyStaff {
+  propertyId String @db.Uuid
+  userId     String @db.Uuid
+  property   Property @relation(fields: [propertyId], references: [id])
+  user       User @relation(fields: [userId], references: [id])
+  @@id([propertyId, userId])
+}
+model RoomType {
+  id          String @id @default(uuid()) @db.Uuid
+  propertyId  String @db.Uuid
+  name        String
+  capacity    Int
+  baseRate    Decimal @db.Decimal(12,2)
+  property    Property @relation(fields: [propertyId], references: [id])
+  rooms       Room[]
+  rates       RatePlan[]
+  @@unique([propertyId, name])
+}
+model Room {
+  id         String @id @default(uuid()) @db.Uuid
+  roomTypeId String @db.Uuid
+  code       String
+  active     Boolean @default(true)
+  roomType   RoomType @relation(fields: [roomTypeId], references: [id])
+  nights     InventoryNight[]
+  holds      InventoryHold[]
+  reservations Reservation[]
+  @@unique([roomTypeId, code])
+}
+model CancellationPolicy {
+  id              String @id @default(uuid()) @db.Uuid
+  propertyId      String @db.Uuid
+  name            String
+  freeBeforeHours Int
+  feePercent      Decimal @db.Decimal(5,2)
+  property        Property @relation(fields: [propertyId], references: [id])
+  rates           RatePlan[]
+  @@unique([propertyId, name])
+}
+model RatePlan {
+  id         String @id @default(uuid()) @db.Uuid
+  roomTypeId String @db.Uuid
+  policyId   String @db.Uuid
+  name       String
+  multiplier Decimal @default(1) @db.Decimal(8,4)
+  roomType   RoomType @relation(fields: [roomTypeId], references: [id])
+  policy     CancellationPolicy @relation(fields: [policyId], references: [id])
+  @@unique([roomTypeId, name])
+}
+model InventoryHold {
+  id         String @id @default(uuid()) @db.Uuid
+  userId     String @db.Uuid
+  roomId     String @db.Uuid
+  checkIn    DateTime @db.Date
+  checkOut   DateTime @db.Date
+  expiresAt  DateTime @db.Timestamptz(3)
+  status     HoldStatus @default(ACTIVE)
+  user       User @relation(fields: [userId], references: [id])
+  room       Room @relation(fields: [roomId], references: [id])
+  nights     InventoryNight[]
+  reservation Reservation?
+  @@index([status, expiresAt])
+  @@unique([id, roomId])
+}
+model Reservation {
+  id         String @id @default(uuid()) @db.Uuid
+  reference  String @unique
+  userId     String @db.Uuid
+  roomId     String @db.Uuid
+  holdId     String @unique @db.Uuid
+  checkIn    DateTime @db.Date
+  checkOut   DateTime @db.Date
+  status     BookingStatus @default(PENDING_PAYMENT)
+  total      Decimal @db.Decimal(12,2)
+  currency   String @db.Char(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  user       User @relation(fields: [userId], references: [id])
+  room       Room @relation(fields: [roomId], references: [id])
+  hold       InventoryHold @relation(fields: [holdId], references: [id])
+  nights     InventoryNight[]
+  guests     Guest[]
+  payments   Payment[]
+  @@index([userId, createdAt])
+  @@unique([id, roomId])
+}
+model InventoryNight {
+  roomId        String @db.Uuid
+  stayDate      DateTime @db.Date
+  status        NightStatus @default(AVAILABLE)
+  holdId        String? @db.Uuid
+  reservationId String? @db.Uuid
+  room          Room @relation(fields: [roomId], references: [id])
+  hold          InventoryHold? @relation(fields: [holdId, roomId], references: [id, roomId], onDelete: Restrict)
+  reservation   Reservation? @relation(fields: [reservationId, roomId], references: [id, roomId], onDelete: Restrict)
+  @@id([roomId, stayDate])
+  @@index([stayDate, status])
+}
+model Guest {
+  id            String @id @default(uuid()) @db.Uuid
+  reservationId String @db.Uuid
+  name          String
+  reservation   Reservation @relation(fields: [reservationId], references: [id])
+}
+model Payment {
+  id            String @id @default(uuid()) @db.Uuid
+  reservationId String @db.Uuid
+  providerRef   String @unique
+  amount        Decimal @db.Decimal(12,2)
+  currency      String @db.Char(3)
+  status        PaymentStatus @default(PENDING)
+  reservation   Reservation @relation(fields: [reservationId], references: [id])
+  refunds       Refund[]
+}
+model Refund {
+  id          String @id @default(uuid()) @db.Uuid
+  paymentId   String @db.Uuid
+  providerRef String @unique
+  amount      Decimal @db.Decimal(12,2)
+  status      PaymentStatus @default(PENDING)
+  payment     Payment @relation(fields: [paymentId], references: [id])
+}

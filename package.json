@@ -1,0 +1,29 @@
+{
+  "name": "tripsphere",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/backend",
+    "apps/frontend"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "db:generate": "npm run db:generate -w @tripsphere/api",
+    "db:migrate": "npm run db:migrate -w @tripsphere/api",
+    "db:seed": "npm run db:seed -w @tripsphere/api",
+    "dev:api": "npm run dev -w @tripsphere/api",
+    "dev:web": "npm run dev -w @tripsphere/web",
+    "test": "npm run test -w @tripsphere/api",
+    "typecheck": "npm run typecheck -w @tripsphere/api && npm run typecheck -w @tripsphere/web",
+    "build": "npm run build -w @tripsphere/web",
+    "db:verify": "npm run db:verify -w @tripsphere/api"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "prisma": true,
+    "@prisma/engines": true,
+    "@prisma/client@6.19.0": true
+  }
+}
