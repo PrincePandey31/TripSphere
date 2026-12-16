@@ -1,10 +1,12 @@
 import { PrismaClient } from '@prisma/client';
 import { Redis } from 'ioredis';
+import { phase2Router } from './phase2.js';
 import { createApp } from './app.js';
 const db=new PrismaClient();
 const redis=new Redis(process.env.REDIS_URL ?? 'redis://127.0.0.1:6398',{connectTimeout:2000,commandTimeout:2000,maxRetriesPerRequest:1,enableOfflineQueue:false,retryStrategy:()=>2000});
 redis.on('error',()=>{});
 const app=createApp({
+  mount(app){app.use('/api/v1',phase2Router(db,redis));},
   async ready(){await Promise.all([db.$queryRaw`SELECT 1`,redis.ping()]);},
   async properties({destination,page,limit}){
     return db.property.findMany({where:{active:true,...(destination?{destination:{contains:destination,mode:'insensitive'}}:{})},orderBy:[{name:'asc'},{id:'asc'}],skip:(page-1)*limit,take:limit+1,select:{id:true,slug:true,name:true,destination:true,description:true,currency:true,roomTypes:{orderBy:{name:'asc'},select:{id:true,name:true,capacity:true,baseRate:true}}}});

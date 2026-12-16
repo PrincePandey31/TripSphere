@@ -41,6 +41,7 @@ model User {
   passwordHash String?
   role         Role @default(TRAVELER)
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  sessions     AuthSession[]
   staff        PropertyStaff[]
   holds        InventoryHold[]
   reservations Reservation[]
@@ -179,4 +180,23 @@ model Refund {
   amount      Decimal @db.Decimal(12,2)
   status      PaymentStatus @default(PENDING)
   payment     Payment @relation(fields: [paymentId], references: [id])
+}
+
+model AuthSession {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  refreshHash String @unique
+  expiresAt DateTime @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, expiresAt])
+}
+model AuditEvent {
+  id String @id @default(uuid()) @db.Uuid
+  actorId String @db.Uuid
+  action String
+  resourceId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([actorId, createdAt])
 }
