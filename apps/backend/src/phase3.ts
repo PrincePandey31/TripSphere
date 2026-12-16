@@ -7,7 +7,7 @@ const ref=z.string().min(1).max(100);
 const holdBody=z.object({roomTypeId:uuid,checkIn:z.string(),checkOut:z.string(),guests:z.number().int().min(1).max(12),requestId:uuid}).strict();
 export function phase3Router(db:PrismaClient,auth:RequestHandler,traveler:RequestHandler,admin:RequestHandler) {
   const router=Router();
-  const safe=(schema:z.ZodTypeAny,input:unknown)=>{const r=schema.safeParse(input);if(!r.success)throw new BookingError(400,'INVALID_INPUT','Invalid request.');return r.data;};
+  const safe=<T>(schema:z.ZodType<T>,input:unknown):T=>{const r=schema.safeParse(input);if(!r.success)throw new BookingError(400,'INVALID_INPUT','Invalid request.');return r.data;};
   router.post('/holds',auth,traveler,async(req,res)=>{res.status(201).json({data:await createHold(db,res.locals.actor.id,safe(holdBody,req.body))});});
   router.delete('/holds/:id',auth,traveler,async(req,res)=>{res.json({data:await releaseHold(db,res.locals.actor.id,safe(uuid,req.params.id))});});
   router.post('/holds/:id/checkout',auth,traveler,async(req,res)=>{res.status(201).json({data:await checkout(db,res.locals.actor.id,safe(uuid,req.params.id))});});

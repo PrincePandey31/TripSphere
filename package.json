@@ -30,5 +30,11 @@
     "@rollup/rollup-linux-x64-gnu": "4.71.1",
     "@tailwindcss/oxide-linux-x64-gnu": "4.3.5",
     "lightningcss-linux-x64-gnu": "1.33.0"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.1",
+      "deepmerge-ts": "8.0.2"
+    }
   }
 }
