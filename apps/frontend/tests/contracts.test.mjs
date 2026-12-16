@@ -1,0 +1,11 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import {dateOffset,validateStay,stayQuery,allowedRoute} from '../lib/contracts.ts';
+const stay={destination:' Goa ',checkIn:'2027-01-01',checkOut:'2027-01-03',guests:2,budget:'10000.50'};
+test('valid stay and query encoding',()=>{assert.equal(validateStay(stay,'2026-12-16'),null);assert.equal(new URLSearchParams(stayQuery(stay)).get('destination'),'Goa');assert.equal(new URLSearchParams(stayQuery(stay)).get('budget'),'10000.50')});
+test('reject impossible dates',()=>assert.ok(validateStay({...stay,checkIn:'2027-02-30'},'2026-12-16')));
+test('reject reversed, same day and long stays',()=>{for(const checkOut of ['2026-12-30','2027-01-01','2027-02-02'])assert.ok(validateStay({...stay,checkOut},'2026-12-16'))});
+test('reject past dates and invalid guests',()=>{assert.ok(validateStay(stay,'2027-01-02'));for(const guests of [0,13,1.5,NaN])assert.ok(validateStay({...stay,guests},'2026-12-16'))});
+test('reject invalid budgets',()=>{for(const budget of ['-1','0','1.001','1e4'])assert.ok(validateStay({...stay,budget},'2026-12-16'))});
+test('allow intended booking and auth endpoints only',()=>{assert.ok(allowedRoute('GET',['travel','recommendations']));assert.ok(allowedRoute('POST',['auth','login']));assert.ok(allowedRoute('POST',['holds','12345678-1234-1234-1234-123456789abc','checkout']));assert.ok(allowedRoute('GET',['admin','audit']));});
+test('deny sandbox, path traversal and unsupported verbs',()=>{assert.equal(allowedRoute('POST',['sandbox','reservations','test','payment']),false);assert.equal(allowedRoute('GET',['..','ready']),false);assert.equal(allowedRoute('GET',['https://evil.test']),false);assert.equal(allowedRoute('DELETE',['properties']),false);});
+test('local date rollover',()=>assert.equal(dateOffset(1,new Date(2026,11,31,12)), '2027-01-01'));
