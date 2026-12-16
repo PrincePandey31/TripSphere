@@ -1,4 +1,5 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
+import { quoteStay } from '../src/travel-engine.js';
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { createHold, checkout, releaseHold, simulatePayment, cancelBooking, expireHolds, BookingError } from '../src/booking.js';
@@ -39,7 +40,7 @@ try{
   assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
   const loser=results[1-winner];assert.ok(loser.status==='rejected'&&loser.reason instanceof BookingError&&loser.reason.status===409);
   const uid=winner===0?a:b,other=winner===0?b:a, winning=winner===0?i1:i2;
-  const h=await createHold(db,uid,winning);assert.equal(h.id,winning.requestId);assert.equal(h.quoteTotal?.toString(),'2000');
+  const h=await createHold(db,uid,winning);assert.equal(h.id,winning.requestId);const expected=process.env.PHASE4_PRICING==='true' ? (await quoteStay({check_in:winning.checkIn,check_out:winning.checkOut,base_rate:'1000.00',currency:'INR',demand_percent:'0.00'})).total : '2000';assert.equal(h.quoteTotal?.equals(expected),true);
   await reject(()=>createHold(db,uid,{...winning,guests:1}),409);
   await reject(()=>checkout(db,other,h.id),404);
   const [r,r2]=await Promise.all([checkout(db,uid,h.id),checkout(db,uid,h.id)]);assert.equal(r.id,r2.id);assert.equal(r.status,'PENDING_PAYMENT');

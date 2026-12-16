@@ -1,0 +1,11 @@
+{
+  "peak_months": [12, 1],
+  "seasonal_percent": "15",
+  "demand_threshold": "75",
+  "demand_percent": "10",
+  "discount_min_nights": 5,
+  "discount_percent": "5",
+  "tax_percent": "12",
+  "free_before_hours": 24,
+  "cancellation_percent": "50"
+}

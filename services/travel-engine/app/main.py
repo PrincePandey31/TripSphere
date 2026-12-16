@@ -2,6 +2,8 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 app = FastAPI(title="TripSphere Travel Engine", version="0.1.0")
+from .phase4 import router as phase4_router
+app.include_router(phase4_router)
 
 class Health(BaseModel):
     status: str

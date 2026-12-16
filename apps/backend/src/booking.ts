@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { stayDates } from './security.js';
+import { quoteStay, demandFor } from './travel-engine.js';
 
 type Tx = Prisma.TransactionClient;
 export class BookingError extends Error {
@@ -57,7 +58,14 @@ export async function createHold(db:PrismaClient,userId:string,input:HoldInput) 
     const available=await tx.room.findMany({where:{roomTypeId:rt.id,active:true},orderBy:{id:'asc'},select:{id:true,nights:{where:{stayDate:range,status:'AVAILABLE'},select:{stayDate:true}}}});
     const room=available.find(r=>r.nights.length===dates.nights);
     if(!room) throw conflict('No room is available for the entire stay.');
-    const total=rt.baseRate.mul(dates.nights);
+    let total=rt.baseRate.mul(dates.nights);
+    if(process.env.PHASE4_PRICING==='true'){
+      try {
+        const demand=await demandFor(tx,rt.id,dates.start,dates.end);
+        const quote=await quoteStay({check_in:input.checkIn,check_out:input.checkOut,base_rate:rt.baseRate.toFixed(2),currency:rt.property.currency,demand_percent:demand});
+        total=new Prisma.Decimal(quote.total);
+      }catch{throw new BookingError(503,'ENGINE_UNAVAILABLE','Pricing temporarily unavailable; no inventory was held.');}
+    }
     if(total.gt(new Prisma.Decimal("9999999999.99")))throw conflict("Stay total exceeds supported precision.");
     const h=await tx.inventoryHold.create({data:{id:input.requestId,userId,roomId:room.id,checkIn:dates.start,checkOut:dates.end,expiresAt:new Date(now.getTime()+10*60000),guestCount:input.guests,quoteTotal:total,quoteCurrency:rt.property.currency},select:holdSelect});
     const updated=await tx.inventoryNight.updateMany({where:{roomId:room.id,stayDate:range,status:'AVAILABLE'},data:{status:'HELD',holdId:h.id}});
