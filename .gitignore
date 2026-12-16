@@ -11,3 +11,11 @@ __pycache__/
 coverage/
 *.log
 .phase6-mail/
+
+.phase7-mail/
+
+.phase7-evidence/
+
+test-results/
+
+playwright-report/

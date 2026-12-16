@@ -1,0 +1,17 @@
+.git
+**/node_modules
+**/.next
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/*.pyc
+**/*.tsbuildinfo
+.env*
+**/.env*
+.phase6-mail
+.phase7-mail
+.phase7-evidence
+**/test-results
+**/playwright-report
+**/coverage
+**/*.log
