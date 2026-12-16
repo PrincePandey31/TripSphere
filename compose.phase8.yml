@@ -1,0 +1,38 @@
+# Layer on compose.phase7.yml; never use the Phase 7 project name.
+services:
+  postgres:
+    restart: unless-stopped
+  redis:
+    restart: unless-stopped
+  engine:
+    image: tripsphere-phase8-engine:local
+    build:
+      labels:
+        org.opencontainers.image.revision: ${PHASE8_REVISION:-unverified}
+    environment:
+      NODE_ENV: production
+      PHASE6_SANDBOX: 'false'
+    restart: unless-stopped
+  migrate:
+    image: tripsphere-phase8-node:local
+    environment:
+      NODE_ENV: production
+      PHASE3_SANDBOX: 'false'
+      PHASE6_SANDBOX: 'false'
+  api:
+    image: tripsphere-phase8-node:local
+    build:
+      labels:
+        org.opencontainers.image.revision: ${PHASE8_REVISION:-unverified}
+    environment:
+      NODE_ENV: production
+      PHASE3_SANDBOX: 'false'
+      PHASE6_SANDBOX: 'false'
+    restart: unless-stopped
+  web:
+    image: tripsphere-phase8-node:local
+    environment:
+      WEB_ORIGIN: ${PHASE8_WEB_ORIGIN:?Run Phase 8 setup}
+    restart: unless-stopped
+  proxy:
+    restart: unless-stopped

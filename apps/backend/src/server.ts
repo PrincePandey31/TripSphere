@@ -15,7 +15,7 @@ const app=createApp({
   }
 });
 const port=Number(process.env.API_PORT ?? 5206);
-const server=app.listen(port,'127.0.0.1',()=>console.log(`Booking API: http://127.0.0.1:${port}`));
+const server=app.listen(port,process.env.API_HOST ?? '127.0.0.1',()=>console.log(`Booking API: http://127.0.0.1:${port}`));
 let sweeping=false;
 const sweepTimer=setInterval(async()=>{
   if(sweeping)return;

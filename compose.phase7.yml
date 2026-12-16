@@ -1,0 +1,106 @@
+x-node: &node
+  image: tripsphere-phase7-node:local
+  pull_policy: never
+x-api-env: &api-env
+  DATABASE_URL: postgresql://tripsphere:${PHASE7_DB_PASSWORD:?Run phase7 setup}@postgres:5432/tripsphere?schema=public
+  REDIS_URL: redis://redis:6379
+  JWT_SECRET: ${PHASE7_JWT_SECRET:?Run phase7 setup}
+  PHASE6_SECRET: ${PHASE7_PAYMENT_SECRET:?Run phase7 setup}
+  PHASE4_PRICING: 'true'
+  PHASE3_SANDBOX: 'false'
+  PHASE6_SANDBOX: ${PHASE7_SANDBOX:-false}
+  NODE_ENV: ${PHASE7_API_MODE:-production}
+  API_PORT: '5206'
+  API_HOST: 0.0.0.0
+  TRAVEL_ENGINE_URL: http://engine:8206
+  PHASE6_MAIL_DIR: /app/.phase7-mail
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tripsphere
+      POSTGRES_DB: tripsphere
+      POSTGRES_PASSWORD: ${PHASE7_DB_PASSWORD:?Run phase7 setup}
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U tripsphere -d tripsphere']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    command: [redis-server, --appendonly, 'yes']
+    volumes: [redis_data:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  engine:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/engine.Dockerfile
+    environment:
+      PHASE6_SECRET: ${PHASE7_PAYMENT_SECRET:?Run phase7 setup}
+      PHASE6_SANDBOX: ${PHASE7_SANDBOX:-false}
+      NODE_ENV: ${PHASE7_API_MODE:-production}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8206/ready',timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  migrate:
+    <<: *node
+    environment: *api-env
+    command: [node, node_modules/prisma/build/index.js, migrate, deploy, --schema, apps/backend/prisma/schema.prisma]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: 'no'
+  api:
+    <<: *node
+    build:
+      context: .
+      dockerfile: infrastructure/docker/node.Dockerfile
+    working_dir: /app/apps/backend
+    environment: *api-env
+    command: [node, --import, tsx, src/server.ts]
+    volumes: [mail_data:/app/.phase7-mail]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      engine: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:5206/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 25
+  web:
+    <<: *node
+    working_dir: /app
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_URL: http://api:5206
+      WEB_ORIGIN: http://127.0.0.1:${PHASE7_WEB_PORT:-3216}
+    command: [npm, exec, --workspace, '@tripsphere/web', --, next, start, --hostname, 0.0.0.0, --port, '3206']
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3206/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 25
+  proxy:
+    image: nginx:alpine
+    ports: ['127.0.0.1:${PHASE7_WEB_PORT:-3216}:8080']
+    volumes: ['./infrastructure/nginx/phase7.conf:/etc/nginx/conf.d/default.conf:ro']
+    depends_on:
+      web: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8080/proxy-health']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+volumes:
+  postgres_data:
+  redis_data:
+  mail_data:

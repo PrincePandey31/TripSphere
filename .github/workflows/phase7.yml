@@ -1,0 +1,111 @@
+name: TripSphere quality gates
+on:
+  push:
+    branches: [main, 'feature/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare isolated runner database
+        shell: bash
+        run: |
+          set -eu
+          db=$(openssl rand -hex 32); jwt=$(openssl rand -hex 32); pay=$(openssl rand -hex 32)
+          for s in "$db" "$jwt" "$pay"; do echo "::add-mask::$s"; done
+          printf '%s\n' COMPOSE_PROJECT_NAME=tripsphere-ci POSTGRES_USER=tripsphere POSTGRES_DB=tripsphere POSTGRES_PASSWORD="$db" POSTGRES_PORT=5548 REDIS_PORT=6398 DATABASE_URL="postgresql://tripsphere:$db@127.0.0.1:5548/tripsphere?schema=public" REDIS_URL=redis://127.0.0.1:6398 JWT_SECRET="$jwt" PHASE6_SECRET="$pay" > .env
+          docker compose up -d --wait --wait-timeout 120
+      - name: Install and migrate
+        run: |
+          npm ci --include=optional
+          node --env-file=.env node_modules/prisma/build/index.js generate --schema apps/backend/prisma/schema.prisma
+          node --env-file=.env node_modules/prisma/build/index.js migrate deploy --schema apps/backend/prisma/schema.prisma
+          npm run db:seed
+          npm run db:verify
+          python -m pip install -r services/travel-engine/requirements.txt
+      - name: Unit and contract tests
+        run: |
+          npm test
+          npm run typecheck
+          node --experimental-strip-types --test apps/frontend/tests/contracts.test.mjs
+          (cd services/travel-engine && python -m pytest -q)
+          node scripts/phase7/verify-docs.mjs
+      - name: PostgreSQL concurrency and payment integration
+        shell: bash
+        run: |
+          set -eu
+          (cd services/travel-engine && python -m uvicorn app.main:app --host 127.0.0.1 --port 8206) > /tmp/tripsphere-engine.log 2>&1 &
+          engine=$!
+          trap 'kill "$engine" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do if curl -fsS http://127.0.0.1:8206/ready >/dev/null; then break; fi; sleep 2; done
+          curl -fsS http://127.0.0.1:8206/ready
+          cd apps/backend
+          PHASE4_PRICING=false node --env-file=../../.env --import tsx scripts/verify-phase3.ts
+          PHASE4_PRICING=true TRAVEL_ENGINE_URL=http://127.0.0.1:8206 node --env-file=../../.env --import tsx scripts/verify-phase3.ts
+          PHASE4_PRICING=true TRAVEL_ENGINE_URL=http://127.0.0.1:8206 node --env-file=../../.env --import tsx scripts/verify-phase6.ts
+      - name: Next.js production build
+        run: npm run build
+      - name: Dependency security gates
+        run: |
+          npm audit --audit-level=high
+          python -m pip install pip-audit
+          python -m pip_audit -r services/travel-engine/requirements.txt
+      - name: Cleanup runner infrastructure
+        if: always()
+        run: docker compose down -v
+  container-browser:
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare isolated sandbox
+        shell: bash
+        run: |
+          set -eu
+          db=$(openssl rand -hex 32); jwt=$(openssl rand -hex 32); pay=$(openssl rand -hex 32); demo=$(openssl rand -hex 24)
+          for s in "$db" "$jwt" "$pay" "$demo"; do echo "::add-mask::$s"; done
+          printf '%s\n' PHASE7_DB_PASSWORD="$db" PHASE7_JWT_SECRET="$jwt" PHASE7_PAYMENT_SECRET="$pay" PHASE7_WEB_PORT=3216 PHASE7_API_MODE=development PHASE7_SANDBOX=true > .env.phase7
+          echo "TRIPSPHERE_DEMO_PASSWORD=$demo" >> "$GITHUB_ENV"
+      - name: Build images and start stack
+        run: |
+          docker compose --env-file .env.phase7 -p tripsphere-phase7 -f compose.phase7.yml build
+          docker compose --env-file .env.phase7 -p tripsphere-phase7 -f compose.phase7.yml up -d --wait --wait-timeout 240
+          docker compose --env-file .env.phase7 -p tripsphere-phase7 -f compose.phase7.yml exec -T api node scripts/seed.mjs
+          docker compose --env-file .env.phase7 -p tripsphere-phase7 -f compose.phase7.yml exec -T -e TRIPSPHERE_DEMO_PASSWORD api node --import tsx scripts/seed-phase2.ts
+          curl -fsS http://127.0.0.1:3216/api/travel/properties >/dev/null
+      - name: Browser tests
+        working-directory: tests/phase7-browser
+        run: |
+          npm install --no-audit --no-fund
+          npm audit --audit-level=high
+          npx playwright install --with-deps chromium
+          npm test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: tests/phase7-browser/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Container status
+        if: always()
+        run: docker compose --env-file .env.phase7 -p tripsphere-phase7 -f compose.phase7.yml ps -a
+      - name: Cleanup isolated runner stack
+        if: always()
+        run: docker compose --env-file .env.phase7 -p tripsphere-phase7 -f compose.phase7.yml down -v

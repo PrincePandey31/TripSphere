@@ -1,0 +1,36 @@
+import {test,expect} from '@playwright/test';
+const password=process.env.TRIPSPHERE_DEMO_PASSWORD;
+const day=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
+test('anonymous API and disallowed proxy paths are rejected',async({request})=>{
+ expect((await request.get('/api/travel/reservations')).status()).toBe(401);
+ expect((await request.get('/api/travel/admin/reconcile')).status()).toBe(404);
+});
+test('traveler searches, holds, pays, cancels and signs out',async({page})=>{
+ if(!password)throw Error('Seed isolated demo accounts and provide the password.');
+ await page.goto('/');
+ await expect(page.getByRole('heading',{name:'Featured properties'})).toBeVisible();
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await page.getByLabel('Email').fill('traveler@tripsphere.example');
+ await page.getByLabel('Password').fill(password);
+ await page.getByRole('button',{name:'Sign in',exact:true}).last().click();
+ await expect(page.getByText('Signed in successfully.')).toBeVisible();
+ await page.getByRole('button',{name:'Explore',exact:true}).click();
+ await page.getByLabel('Destination').fill('Bhopal');
+ await page.getByLabel('Check-in').fill(day(3));
+ await page.getByLabel('Check-out').fill(day(5));
+ await page.getByRole('button',{name:'Search stays',exact:true}).click();
+ await page.getByRole('button',{name:'Select room',exact:true}).first().click();
+ await page.getByRole('button',{name:'Hold room',exact:true}).click();
+ await page.getByRole('button',{name:'Create pending reservation',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Reservation PENDING PAYMENT'})).toBeVisible();
+ const ref=(await page.getByText(/^Reference: /).innerText()).replace(/^Reference: /,'');
+ await page.getByRole('button',{name:'Simulate successful payment',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Reservation CONFIRMED'})).toBeVisible();
+ await page.getByRole('button',{name:'View itinerary',exact:true}).click();
+ const row=page.locator('.booking-row').filter({hasText:ref});
+ page.once('dialog',d=>d.accept());
+ await row.getByRole('button',{name:'Cancel booking',exact:true}).click();
+ await expect(row.getByText('CANCELLED',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Sign out',exact:true}).click();
+ await expect(page.getByText('Signed out.')).toBeVisible();
+});
