@@ -117,6 +117,9 @@ model InventoryHold {
   checkOut   DateTime @db.Date
   expiresAt  DateTime @db.Timestamptz(3)
   status     HoldStatus @default(ACTIVE)
+  guestCount Int?
+  quoteTotal Decimal? @db.Decimal(12,2)
+  quoteCurrency String? @db.Char(3)
   user       User @relation(fields: [userId], references: [id])
   room       Room @relation(fields: [roomId], references: [id])
   nights     InventoryNight[]

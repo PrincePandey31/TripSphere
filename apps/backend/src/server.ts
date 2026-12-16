@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { Redis } from 'ioredis';
 import { phase2Router } from './phase2.js';
+import { expireHolds } from './booking.js';
 import { createApp } from './app.js';
 const db=new PrismaClient();
 const redis=new Redis(process.env.REDIS_URL ?? 'redis://127.0.0.1:6398',{connectTimeout:2000,commandTimeout:2000,maxRetriesPerRequest:1,enableOfflineQueue:false,retryStrategy:()=>2000});
@@ -14,6 +15,13 @@ const app=createApp({
 });
 const port=Number(process.env.API_PORT ?? 5206);
 const server=app.listen(port,'127.0.0.1',()=>console.log(`Booking API: http://127.0.0.1:${port}`));
+let sweeping=false;
+const sweepTimer=setInterval(async()=>{
+  if(sweeping)return;
+  sweeping=true;
+  try{await expireHolds(db);}catch{console.error(JSON.stringify({level:'error',event:'hold_expiry_failed'}));}finally{sweeping=false;}
+},15000);
+sweepTimer.unref();
 let stopping=false;
-function stop(){if(stopping)return;stopping=true;const timer=setTimeout(()=>process.exit(1),8000);timer.unref();server.close(async()=>{redis.disconnect();await db.$disconnect();clearTimeout(timer);process.exit(0);});}
+function stop(){if(stopping)return;stopping=true;clearInterval(sweepTimer);const timer=setTimeout(()=>process.exit(1),8000);timer.unref();server.close(async()=>{redis.disconnect();await db.$disconnect();clearTimeout(timer);process.exit(0);});}
 process.on('SIGINT',stop);process.on('SIGTERM',stop);

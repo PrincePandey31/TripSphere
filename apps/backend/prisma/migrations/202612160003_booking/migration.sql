@@ -1,0 +1,2 @@
+ALTER TABLE "InventoryHold" ADD COLUMN "guestCount" INTEGER, ADD COLUMN "quoteTotal" DECIMAL(12,2), ADD COLUMN "quoteCurrency" CHAR(3);
+ALTER TABLE "InventoryHold" ADD CONSTRAINT "hold_quote_complete" CHECK (("guestCount" IS NULL AND "quoteTotal" IS NULL AND "quoteCurrency" IS NULL) OR ("guestCount" IS NOT NULL AND "guestCount" BETWEEN 1 AND 12 AND "quoteTotal" IS NOT NULL AND "quoteTotal">=0 AND "quoteCurrency" IS NOT NULL));
