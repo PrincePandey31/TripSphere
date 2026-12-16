@@ -13,7 +13,7 @@ export function phase3Router(db:PrismaClient,auth:RequestHandler,traveler:Reques
   router.post('/holds/:id/checkout',auth,traveler,async(req,res)=>{res.status(201).json({data:await checkout(db,res.locals.actor.id,safe(uuid,req.params.id))});});
   router.post('/reservations/:reference/cancel',auth,traveler,async(req,res)=>{res.json({data:await cancelBooking(db,res.locals.actor.id,safe(ref,req.params.reference))});});
   router.post('/sandbox/reservations/:reference/payment',auth,admin,async(req,res)=>{
-    if(process.env.PHASE3_SANDBOX!=='true'||process.env.NODE_ENV==='production')throw new BookingError(404,'NOT_FOUND','Sandbox disabled.');
+    if(process.env.PHASE6_SANDBOX==='true'||process.env.PHASE3_SANDBOX!=='true'||process.env.NODE_ENV==='production')throw new BookingError(404,'NOT_FOUND','Sandbox disabled.');
     const body=safe(z.object({outcome:z.enum(['SUCCEEDED','FAILED'])}).strict(),req.body);
     res.json({data:await simulatePayment(db,res.locals.actor.id,safe(ref,req.params.reference),body.outcome)});
   });

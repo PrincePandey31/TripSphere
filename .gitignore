@@ -10,3 +10,4 @@ __pycache__/
 !.env.example
 coverage/
 *.log
+.phase6-mail/

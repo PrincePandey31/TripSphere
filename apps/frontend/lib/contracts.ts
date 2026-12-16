@@ -20,5 +20,7 @@ export function stayQuery(s:Stay) {
 const id='[a-fA-F0-9-]{36}',ref='TS-[a-fA-F0-9-]{36}';
 const routes:Record<string,RegExp[]>={GET:[/^properties$/,new RegExp(`^properties/${id}(/availability)?$`),/^travel\/(quote|recommendations)$/,/^auth\/me$/,/^reservations$/,new RegExp(`^reservations/${ref}$`),/^management\/properties$/,/^admin\/audit$/],POST:[/^auth\/(register|login|refresh|logout)$/,/^holds$/,new RegExp(`^holds/${id}/checkout$`),new RegExp(`^reservations/${ref}/cancel$`)],DELETE:[new RegExp(`^holds/${id}$`)],PATCH:[new RegExp(`^management/(properties|room-types)/${id}$`)]};
 export function allowedRoute(method:string,segments:string[]):boolean {
-  return segments.every(s=>/^[a-zA-Z0-9-]+$/.test(s))&&(routes[method]?.some(r=>r.test(segments.join('/')))??false);
+  const path=segments.join('/');
+  const extra=method==='POST'&&new RegExp(`^reservations/${ref}/sandbox-payment$`).test(path)||method==='GET'&&(new RegExp(`^reservations/${ref}/payments$`).test(path)||['notifications','travel/geocode','support/payment-mismatches'].includes(path));
+  return segments.every(s=>/^[a-zA-Z0-9-]+$/.test(s))&&(extra||(routes[method]?.some(r=>r.test(path))??false));
 }

@@ -1,6 +1,7 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { phase3Router } from './phase3.js';
 import { phase4Router } from './phase4.js';
+import { phase6Router } from './phase6.js';
 import { Prisma, type PrismaClient, type Role } from '@prisma/client';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
@@ -79,6 +80,7 @@ export function phase2Router(db:PrismaClient,redis:Redis){
   router.get('/reservations',auth,async(req,res)=>{const q=pagination.safeParse(req.query);if(!q.success){invalid(res);return;}const {page,limit}=q.data;const data=await db.reservation.findMany({where:bookingScope(res.locals.actor),select:summary,orderBy:[{createdAt:'desc'},{id:'asc'}],skip:(page-1)*limit,take:limit});res.json({data,meta:{page,limit}});});
   router.get('/reservations/:reference',auth,async(req,res)=>{const ref=z.string().min(1).max(100).safeParse(req.params.reference);if(!ref.success){invalid(res);return;}const data=await db.reservation.findFirst({where:{reference:ref.data,...bookingScope(res.locals.actor)},select:summary});if(!data){missing(res);return;}res.json({data});});
   router.get('/admin/audit',auth,roles('ADMIN'),async(req,res)=>{const q=pagination.safeParse(req.query);if(!q.success){invalid(res);return;}const {page,limit}=q.data;res.json({data:await db.auditEvent.findMany({orderBy:[{createdAt:'desc'},{id:'asc'}],skip:(page-1)*limit,take:limit}),meta:{page,limit}});});
+  router.use(phase6Router(db,auth,roles('TRAVELER'),roles('ADMIN'),roles('ADMIN','SUPPORT_AGENT')));
   router.use(phase4Router(db));
   router.use(phase3Router(db,auth,roles('TRAVELER'),roles('ADMIN')));
   return router;

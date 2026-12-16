@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { stayDates } from './security.js';
 import { quoteStay, demandFor } from './travel-engine.js';
+import { refundQuote } from './payments.js';
 
 type Tx = Prisma.TransactionClient;
 export class BookingError extends Error {
@@ -18,14 +19,14 @@ function localDate(now: Date, timezone: string) {
 }
 // One transaction-scoped lock for all booking writers. Deliberately simple for the capstone.
 // The lock is shared across API processes and released automatically on rollback/commit.
-async function locked<T>(db: PrismaClient, work: (tx: Tx, now: Date)=>Promise<T>): Promise<T> {
+export async function locked<T>(db: PrismaClient, work: (tx: Tx, now: Date)=>Promise<T>): Promise<T> {
   return db.$transaction(async tx=>{
     await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(741903, 3)`;
     const [{now}] = await tx.$queryRaw<{now:Date}[]>`SELECT clock_timestamp() AS now`;
     return work(tx,now);
   },{isolationLevel:Prisma.TransactionIsolationLevel.ReadCommitted,maxWait:10000,timeout:20000});
 }
-async function release(tx: Tx, holdId: string, status: 'EXPIRED'|'RELEASED') {
+export async function release(tx: Tx, holdId: string, status: 'EXPIRED'|'RELEASED') {
   const h=await tx.inventoryHold.findUniqueOrThrow({where:{id:holdId}});
   await tx.inventoryNight.updateMany({where:{holdId,status:'HELD'},data:{status:'AVAILABLE',holdId:null}});
   await tx.inventoryHold.update({where:{id:holdId},data:{status}});
@@ -124,7 +125,12 @@ export async function cancelBooking(db:PrismaClient,userId:string,reference:stri
       await tx.inventoryNight.updateMany({where:{reservationId:r.id,status:'BOOKED'},data:{status:'AVAILABLE',reservationId:null}});
       const payments=await tx.payment.findMany({where:{reservationId:r.id,status:'SUCCEEDED'}});
       // Phase 3 sandbox policy: full refund requested, not issued. Phase 4/6 replace policy/provider.
-      for(const p of payments)if(p.amount.gt(0))await tx.refund.upsert({where:{providerRef:'phase3-refund:'+p.id},create:{providerRef:'phase3-refund:'+p.id,paymentId:p.id,amount:p.amount,status:'PENDING'},update:{}});
+      for(const p of payments){
+        const mock=p.providerRef.startsWith('phase6-sandbox:');
+        const amount=mock?await refundQuote(p.amount,r.checkIn,now,r.room.roomType.property.timezone):p.amount;
+        const providerRef=(mock?'phase6-refund:':'phase3-refund:')+p.id;
+        if(amount.gt(0))await tx.refund.upsert({where:{providerRef},create:{providerRef,paymentId:p.id,amount,status:'PENDING'},update:{}});
+      }
     }
     await tx.reservation.update({where:{id:r.id},data:{status:'CANCELLED'}});
     await audit(tx,userId,'BOOKING_CANCELLED',r.id);
