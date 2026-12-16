@@ -19,3 +19,9 @@ coverage/
 test-results/
 
 playwright-report/
+
+.phase8-backups/
+
+.phase8-evidence/
+
+.env.phase8
